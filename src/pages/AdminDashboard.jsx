@@ -6,7 +6,7 @@ import {
   Wrench, Award, BookOpen, LogOut, ChevronLeft, ChevronRight, Edit3, Trash2, Check, Sun, Moon, Trophy
 } from 'lucide-react';
 
-const API = 'https://azim-portfolio-backend.onrender.com/api';
+const API = 'https://gate-guide-api.onrender.com/api/portfolio';
 const COLLEGE_LOGO = "https://upload.wikimedia.org/wikipedia/commons/b/b9/IIT-Patna.png"; 
 
 export default function AdminDashboard({ setAuth }) {

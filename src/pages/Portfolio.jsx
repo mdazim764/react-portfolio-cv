@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useReactToPrint } from 'react-to-print';
 import { Sun, Moon, Menu, X, ExternalLink, Send, Mail, Phone, GraduationCap, FileText, Link as LinkIcon, Award } from 'lucide-react';
 
-const API = 'https://azim-portfolio-backend.onrender.com/api';
+const API = 'https://gate-guide-api.onrender.com/api/portfolio';
 const COLLEGE_LOGO = "https://upload.wikimedia.org/wikipedia/commons/b/b9/IIT-Patna.png"; 
 // === CUSTOM BRAND ICONS ===
 const GithubIcon = ({ size = 20 }) => (
