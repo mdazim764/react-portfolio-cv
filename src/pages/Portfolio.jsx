@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useReactToPrint } from 'react-to-print';
-import { Sun, Moon, Menu, X, ExternalLink, Send, Mail, Phone, GraduationCap, FileText, Link as LinkIcon, Award } from 'lucide-react';
+import { Sun, Moon, Menu, X, ExternalLink, Send, Mail, Phone, GraduationCap, FileText, Award } from 'lucide-react';
+import ATSResume from '../components/ATSResume';
+import { createDefaultResumeSelection } from '../utils/resumeSelection';
 
 const API = 'https://gate-guide-api.onrender.com/api/portfolio';
-const COLLEGE_LOGO = "https://upload.wikimedia.org/wikipedia/commons/b/b9/IIT-Patna.png"; 
 // === CUSTOM BRAND ICONS ===
 const GithubIcon = ({ size = 20 }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
@@ -76,7 +77,7 @@ export default function Portfolio() {
       } else { 
         alert("❌ Failed to send message. Please try again."); 
       }
-    } catch (err) { 
+    } catch {
       alert("❌ Error connecting to email server."); 
     }
     
@@ -88,12 +89,12 @@ const handleDownloadLivePdf = useReactToPrint({
     documentTitle: 'Azim_Khairdi_Resume',
     pageStyle: `
       @media print { 
-        @page { size: A4; margin: 12mm 15mm !important; } 
+        @page { size: A4 portrait; margin: 8mm 10mm !important; }
         html, body { background: white !important; margin: 0 !important; padding: 0 !important; } 
         body { -webkit-print-color-adjust: exact; } 
         a { text-decoration: none; color: black; }
         * { box-shadow: none !important; }
-        div[style*="210mm"] { width: 100% !important; min-height: auto !important; padding: 0 !important; margin: 0 !important; }
+        .ats-resume { width: 100% !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; }
       }
     ` 
   });
@@ -172,112 +173,8 @@ const handleDownloadLivePdf = useReactToPrint({
       `}</style>
 
       {/* --- HIDDEN LIVE PDF GENERATOR --- */}
-      <div style={{ position: 'absolute', top: '-10000px', left: '-10000px' }}>
-        <div ref={resumeRef} style={{ width: '210mm', minHeight: '297mm', backgroundColor: 'white', padding: '12mm 15mm', color: '#000', fontFamily: "'Times New Roman', Times, serif", textAlign: 'left', lineHeight: '1.25', boxSizing: 'border-box' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-            <div style={{ display: 'flex', gap: '15px' }}>
-              <img src={COLLEGE_LOGO} alt="IITP Logo" style={{ width: '80px', height: '80px', objectFit: 'contain' }} />
-              <div>
-                <h1 style={{ margin: '0 0 2px 0', fontSize: '18pt', fontWeight: 'bold' }}>{p.name || 'Azim Khairdi'}</h1>
-                <div style={{ fontSize: '10.5pt' }}>Roll No.: 2611CS05</div>
-                <div style={{ fontSize: '10.5pt' }}>{p.currentProgram || 'M.Tech (Computer Science and Engineering)'}</div>
-                <div style={{ fontSize: '10.5pt' }}>Indian Institute of Technology, Patna</div>
-              </div>
-            </div>
-            <div style={{ textAlign: 'right', fontSize: '10.5pt' }}>
-              <div>+91-{p.phone?.replace('+91', '')?.trim() || '8600836379'}</div>
-              <div>{p.emailPersonal}</div>
-              <div>{p.emailAcademic}</div>
-              <div>Github | LinkedIn</div>
-            </div>
-          </div>
-
-          {data.education?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '4px' }}>Education</div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center', fontSize: '10pt' }}>
-                <thead><tr><th style={{ border: '1px solid black', padding: '3px' }}>Degree/Certificate</th><th style={{ border: '1px solid black', padding: '3px' }}>Institute/Board</th><th style={{ border: '1px solid black', padding: '3px' }}>CGPA/Percentage</th><th style={{ border: '1px solid black', padding: '3px' }}>Year</th></tr></thead>
-                <tbody>
-                  {data.education.sort((a, b) => parseInt(b.duration.split('-')[0]) > parseInt(a.duration.split('-')[0]) ? 1 : -1).map(edu => (
-                    <tr key={edu._id}><td style={{ border: '1px solid black', padding: '3px', fontWeight: edu.degree.includes('Tech') ? 'bold' : 'normal' }}>{edu.docUrl ? <a href={edu.docUrl} target="_blank" style={{color:'black', textDecoration:'underline'}}>{edu.degree}</a> : edu.degree}</td><td style={{ border: '1px solid black', padding: '3px' }}>{edu.institute}</td><td style={{ border: '1px solid black', padding: '3px' }}>{edu.grade}</td><td style={{ border: '1px solid black', padding: '3px' }}>{edu.duration}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {data.experience?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Experience</div>
-              {data.experience.sort((a, b) => parseDate(b.durationMeta) - parseDate(a.durationMeta)).map(exp => {
-                const splitMeta = exp.durationMeta?.split('|') || [exp.durationMeta]; const dateText = splitMeta[1]?.trim() || exp.durationMeta; const locText = splitMeta[0]?.trim() || '';
-                return (
-                <div key={exp._id} style={{ marginBottom: '8px', fontSize: '10.5pt' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}><span style={{ fontWeight: 'bold' }}>• {exp.company}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{dateText}</span></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', paddingLeft: '10px' }}><span style={{ fontStyle: 'italic' }}>{exp.role}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{locText}</span></div>
-                  <ul style={{ margin: 0, paddingLeft: '10px', fontSize: '10pt', listStyleType: 'none' }}>{exp.bullets.map((b, i) => <li key={i} style={{ marginBottom: '2px', display: 'flex', alignItems: 'flex-start', gap: '6px' }}><span style={{ fontWeight: 'normal' }}>–</span><span>{b}</span></li>)}</ul>
-                </div>
-              )})}
-            </div>
-          )}
-
-          {data.projects?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Projects</div>
-              {data.projects.sort((a, b) => parseInt(b.year) - parseInt(a.year)).map(proj => (
-                <div key={proj._id} style={{ marginBottom: '8px', fontSize: '10.5pt' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontWeight: 'bold' }}>• {proj.title}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{proj.year}</span></div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px', paddingLeft: '10px' }}>
-                    <span style={{ fontStyle: 'italic' }}>{proj.technologies.join(', ')}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{proj.githubUrl ? <a href={proj.githubUrl} target="_blank" style={{color:'black', textDecoration:'underline'}}>Github</a> : 'Github'}</span>
-                  </div>
-                  <div style={{ fontSize: '10pt', paddingLeft: '10px' }}>– {proj.description}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {data.certifications?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Professional Certifications</div>
-              <ul style={{ margin: 0, paddingLeft: '15px', fontSize: '10.5pt' }}>
-                {data.certifications.sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(cert => (
-                  <li key={cert._id} style={{marginBottom: '2px', listStyleType: 'disc'}}>
-                    <span style={{ fontWeight: 'bold' }}>{cert.link ? <a href={cert.link} target="_blank" style={{color:'black', textDecoration:'underline'}}>{cert.title}</a> : cert.title}</span> – {cert.issuer} ({cert.year})
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {data.skills?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Technical Skills</div>
-              <div style={{ fontSize: '10pt', lineHeight: '1.5' }}>
-                {data.skills.map(skill => (
-                  <span key={skill._id} style={{ display: 'inline-block', marginRight: '24px', marginBottom: '4px' }}><span style={{ fontWeight: 'bold' }}>• {skill.category}:</span> {skill.items.join(', ')}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {data.achievements?.length > 0 && (
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Achievements</div>
-              <ul style={{ margin: 0, paddingLeft: '15px', fontSize: '10.5pt' }}>
-                {data.achievements.sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(ach => (
-                  <li key={ach._id} style={{marginBottom: '2px', listStyleType: 'disc'}}><span style={{ fontWeight: 'bold' }}>{ach.title}</span> ({ach.year}) - {ach.description}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {data.courses?.length > 0 && (
-            <div>
-              <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Key Courses Taken</div>
-              <div style={{ fontSize: '10pt' }}>{data.courses.map(c=>c.name).join(', ')}</div>
-            </div>
-          )}
-        </div>
+      <div className="resume-print-host" style={{ position: 'absolute', top: '-10000px', left: '-10000px' }}>
+        <ATSResume ref={resumeRef} data={data} selection={createDefaultResumeSelection(data)} />
       </div>
 
 
@@ -352,6 +249,7 @@ const handleDownloadLivePdf = useReactToPrint({
                 <motion.div variants={fadeInUp} key={proj._id} className="glass-card interactive">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                     <span className="eyebrow-tag" style={{ margin: 0, padding: '4px 10px', fontSize: '0.75rem' }}>{proj.year}</span>
+                    {proj.liveUrl && <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="action-link"><ExternalLink size={14}/> Live</a>}
                     {proj.githubUrl && <a href={proj.githubUrl} target="_blank" rel="noopener noreferrer" className="action-link"><GithubIcon size={14}/> Code</a>}
                   </div>
                   <h4 style={{ fontFamily: 'Space Grotesk', fontSize: '1.3rem', marginBottom: '10px' }}>{proj.title}</h4>

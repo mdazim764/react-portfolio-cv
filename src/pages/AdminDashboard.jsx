@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import Cropper from 'react-cropper';
+import ATSResume from '../components/ATSResume';
+import { createDefaultResumeSelection } from '../utils/resumeSelection';
 import { 
   LayoutDashboard, FileText, User, FolderGit2, Briefcase, GraduationCap, 
-  Wrench, Award, BookOpen, LogOut, ChevronLeft, ChevronRight, Edit3, Trash2, Check, Sun, Moon, Trophy
+  Wrench, Award, BookOpen, LogOut, ChevronLeft, ChevronRight, Edit3, Sun, Moon, Trophy
 } from 'lucide-react';
 
 const API = 'https://gate-guide-api.onrender.com/api/portfolio';
-const COLLEGE_LOGO = "https://upload.wikimedia.org/wikipedia/commons/b/b9/IIT-Patna.png"; 
-
 export default function AdminDashboard({ setAuth }) {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
   const [isExpanded, setIsExpanded] = useState(true); 
@@ -31,18 +31,6 @@ export default function AdminDashboard({ setAuth }) {
     builderLeft: isDark ? '#1e293b' : 'white', builderRight: isDark ? '#020617' : '#cbd5e1'
   };
 
-  const monthMap = {
-  "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
-  "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12
-};
-
-const parseDate = (dateStr) => {
-  // Matches "Feb 2025" -> month: Feb, year: 2025
-  const match = dateStr.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s?(\d{4})/);
-  if (!match) return 0;
-  return parseInt(match[2]) * 12 + monthMap[match[1]];
-};
-
   useEffect(() => {
     localStorage.setItem('theme', theme);
     if(theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
@@ -59,12 +47,7 @@ const parseDate = (dateStr) => {
       const newData = {}; endpoints.forEach((ep, i) => newData[ep] = responses[i]); setData(newData);
 
       if (selected.projects.length === 0 && newData.projects?.length > 0) {
-        setSelected({
-          experience: newData.experience.map(e => e._id), education: newData.education.map(e => e._id),
-          projects: newData.projects.map(p => p._id), skills: newData.skills.map(s => s._id),
-          courses: newData.courses.map(c => c._id), achievements: newData.achievements.map(a => a._id),
-          certifications: newData.certifications?.map(c => c._id) || []
-        });
+        setSelected(createDefaultResumeSelection(newData));
       }
     } catch (err) { console.error("API Error:", err); }
   };
@@ -117,13 +100,13 @@ const handleDownloadPdf = useReactToPrint({
     pageStyle: `
       @media print { 
         /* MAGIC LINE: Gives exact LaTeX margins to EVERY page */
-        @page { size: A4; margin: 12mm 15mm !important; } 
+        @page { size: A4 portrait; margin: 8mm 10mm !important; }
         html, body { background: white !important; margin: 0 !important; padding: 0 !important; } 
         body { -webkit-print-color-adjust: exact; } 
         a { text-decoration: none; color: black; }
         * { box-shadow: none !important; }
         /* Removes screen-padding so margins don't double up! */
-        div[style*="210mm"] { width: 100% !important; min-height: auto !important; padding: 0 !important; margin: 0 !important; }
+        .ats-resume { width: 100% !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; }
       }
     `
   });
@@ -211,123 +194,9 @@ const handleDownloadPdf = useReactToPrint({
               ))}
             </div>
 
-            {/* PREVIEW CONTAINER - COLLEGE LATEX EXACT CLONE */}
+            {/* PREVIEW CONTAINER - IIT PATNA ATS RESUME */}
             <div style={{ flex: 1, padding: '40px', backgroundColor: colors.builderRight, display: 'flex', justifyContent: 'center', alignItems:'flex-start', overflowY: 'auto' }}>
-              <div ref={resumeRef} style={{ width: '210mm', minHeight: '297mm', backgroundColor: 'white', padding: '12mm 15mm', boxShadow: '0 20px 40px rgba(0,0,0,0.3)', color: '#000', fontFamily: "'Times New Roman', Times, serif", textAlign: 'left', lineHeight: '1.25', boxSizing: 'border-box' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', gap: '15px' }}>
-                    <img src={COLLEGE_LOGO} alt="IITP Logo" style={{ width: '80px', height: '80px', objectFit: 'contain' }} />
-                    <div>
-                      <h1 style={{ margin: '0 0 2px 0', fontSize: '18pt', fontWeight: 'bold' }}>{data.profile[0]?.name || 'Azim Khairdi'}</h1>
-                      <div style={{ fontSize: '10.5pt' }}>Roll No.: 2611CS05</div>
-                      <div style={{ fontSize: '10.5pt' }}>{data.profile[0]?.currentProgram || 'M.Tech (Computer Science and Engineering)'}</div>
-                      <div style={{ fontSize: '10.5pt' }}>Indian Institute of Technology, Patna</div>
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right', fontSize: '10.5pt' }}>
-                    <div>+91-{data.profile[0]?.phone?.replace('+91', '')?.trim() || '8600836379'}</div>
-                    <div>{data.profile[0]?.emailPersonal}</div>
-                    <div>{data.profile[0]?.emailAcademic}</div>
-                    <div>Github | LinkedIn</div>
-                  </div>
-                </div>
-
-                {selected.education.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '4px' }}>Education</div>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center', fontSize: '10pt' }}>
-                      <thead><tr><th style={{ border: '1px solid black', padding: '3px' }}>Degree/Certificate</th><th style={{ border: '1px solid black', padding: '3px' }}>Institute/Board</th><th style={{ border: '1px solid black', padding: '3px' }}>CGPA/Percentage</th><th style={{ border: '1px solid black', padding: '3px' }}>Year</th></tr></thead>
-                      <tbody>
-                        {data.education.filter(e => selected.education.includes(e._id)).sort((a, b) => parseInt(b.duration.split('-')[0]) > parseInt(a.duration.split('-')[0]) ? 1 : -1).map(edu => (
-                          <tr key={edu._id}>
-                            <td style={{ border: '1px solid black', padding: '3px', fontWeight: edu.degree.includes('Tech') ? 'bold' : 'normal' }}>
-                              {/* Clickable Marksheet Link inside PDF */}
-                              {edu.docUrl ? <a href={edu.docUrl} target="_blank" style={{color:'black', textDecoration:'underline'}}>{edu.degree}</a> : edu.degree}
-                            </td>
-                            <td style={{ border: '1px solid black', padding: '3px' }}>{edu.institute}</td><td style={{ border: '1px solid black', padding: '3px' }}>{edu.grade}</td><td style={{ border: '1px solid black', padding: '3px' }}>{edu.duration}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {selected.experience.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Experience</div>
-                    {data.experience.filter(e => selected.experience.includes(e._id)).sort((a, b) => parseDate(b.durationMeta) - parseDate(a.durationMeta)).map(exp => {
-                      const splitMeta = exp.durationMeta?.split('|') || [exp.durationMeta]; const dateText = splitMeta[1]?.trim() || exp.durationMeta; const locText = splitMeta[0]?.trim() || '';
-                      return (
-                      <div key={exp._id} style={{ marginBottom: '8px', fontSize: '10.5pt' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}><span style={{ fontWeight: 'bold' }}>• {exp.company}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{dateText}</span></div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px', paddingLeft: '10px' }}><span style={{ fontStyle: 'italic' }}>{exp.role}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{locText}</span></div>
-                        <ul style={{ margin: 0, paddingLeft: '10px', fontSize: '10pt', listStyleType: 'none' }}>{exp.bullets.map((b, i) => <li key={i} style={{ marginBottom: '2px', display: 'flex', alignItems: 'flex-start', gap: '6px' }}><span style={{ fontWeight: 'normal' }}>–</span><span>{b}</span></li>)}</ul>
-                      </div>
-                    )})}
-                  </div>
-                )}
-
-                {selected.projects.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Projects</div>
-                    {data.projects.filter(p => selected.projects.includes(p._id)).sort((a, b) => parseInt(b.year) - parseInt(a.year)).map(proj => (
-                      <div key={proj._id} style={{ marginBottom: '8px', fontSize: '10.5pt' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontWeight: 'bold' }}>• {proj.title}</span><span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{proj.year}</span></div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px', paddingLeft: '10px' }}>
-                          <span style={{ fontStyle: 'italic' }}>{proj.technologies.join(', ')}</span>
-                          {/* Clickable GitHub Link in PDF */}
-                          <span style={{ fontStyle: 'italic', fontSize: '10pt' }}>{proj.githubUrl ? <a href={proj.githubUrl} target="_blank" style={{color:'black', textDecoration:'underline'}}>Github</a> : 'Github'}</span>
-                        </div>
-                        <div style={{ fontSize: '10pt', paddingLeft: '10px' }}>– {proj.description}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* NEW PDF CERTIFICATIONS SECTION */}
-                {selected.certifications?.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Professional Certifications</div>
-                    <ul style={{ margin: 0, paddingLeft: '15px', fontSize: '10.5pt' }}>
-                      {data.certifications.filter(c => selected.certifications.includes(c._id)).sort((a, b) => parseInt(b.year) - parseInt(a.year)).map(cert => (
-                        <li key={cert._id} style={{marginBottom: '2px', listStyleType: 'disc'}}>
-                          <span style={{ fontWeight: 'bold' }}>{cert.link ? <a href={cert.link} target="_blank" style={{color:'black', textDecoration:'underline'}}>{cert.title}</a> : cert.title}</span> – {cert.issuer} ({cert.year})
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {selected.skills.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Technical Skills</div>
-                    <div style={{ fontSize: '10pt', lineHeight: '1.5' }}>
-                      {data.skills.filter(s => selected.skills.includes(s._id)).map(skill => (
-                        <span key={skill._id} style={{ display: 'inline-block', marginRight: '24px', marginBottom: '4px' }}><span style={{ fontWeight: 'bold' }}>• {skill.category}:</span> {skill.items.join(', ')}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selected.achievements.length > 0 && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Achievements</div>
-                    <ul style={{ margin: 0, paddingLeft: '15px', fontSize: '10.5pt' }}>
-                      {data.achievements.filter(a => selected.achievements.includes(a._id)).sort((a, b) => parseInt(b.year) - parseInt(a.year))
-                      .map(ach => (
-                        <li key={ach._id} style={{marginBottom: '2px', listStyleType: 'disc'}}><span style={{ fontWeight: 'bold' }}>{ach.title}</span> ({ach.year}) - {ach.description}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {selected.courses.length > 0 && (
-                  <div>
-                    <div style={{ textTransform: 'uppercase', fontSize: '11.5pt', fontWeight: 'bold', borderBottom: '1px solid black', paddingBottom: '1px', marginBottom: '5px' }}>Key Courses Taken</div>
-                    <div style={{ fontSize: '10pt' }}>{data.courses.filter(c => selected.courses.includes(c._id)).map(c=>c.name).join(', ')}</div>
-                  </div>
-                )}
-              </div>
+              <ATSResume data={data} selection={selected} ref={resumeRef} />
             </div>
           </div>
         )}
@@ -383,6 +252,7 @@ const handleDownloadPdf = useReactToPrint({
                     <div style={{flex:1}}>{renderInput("Year", "year", false, "e.g. 2025", "^\\d{4}$")}</div>
                   </div>
                   {renderInput("Technologies (comma separated)", "technologies", false, "e.g. React Native, Node.js, AI")}
+                  {renderInput("Live Project URL (Optional)", "liveUrl", false, "e.g. https://your-project.vercel.app", "^(https?://.*)?$")}
                   {renderInput("GitHub Repository URL (Optional)", "githubUrl", false, "e.g. https://github.com/...", "^(https?://.*)?$")}
                   {renderInput("Description", "description", true, "e.g. Built an AI-driven agricultural app...")}
                   <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Project</button>
@@ -449,7 +319,7 @@ const handleDownloadPdf = useReactToPrint({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {activeTab === 'projects' && data.projects?.map(p => (
                 <div key={p._id} style={{ padding: '24px', background: colors.cardBg, borderRadius: '16px', border: `1px solid ${colors.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div><h4 style={{ margin: '0 0 8px', color: colors.textMain, fontSize: '1.15rem' }}>{p.title} ({p.year}) {p.githubUrl && <a href={p.githubUrl} target="_blank" style={{fontSize:'0.8rem', color:'#2dd4bf', marginLeft:'10px'}}>🔗 GitHub Link</a>}</h4><p style={{ margin: 0, color: colors.textMuted, fontSize: '0.9rem' }}>{p.description}</p></div>
+                  <div><h4 style={{ margin: '0 0 8px', color: colors.textMain, fontSize: '1.15rem' }}>{p.title} ({p.year}) {p.liveUrl && <a href={p.liveUrl} target="_blank" rel="noreferrer" style={{fontSize:'0.8rem', color:'#2dd4bf', marginLeft:'10px'}}>Live App</a>} {p.githubUrl && <a href={p.githubUrl} target="_blank" rel="noreferrer" style={{fontSize:'0.8rem', color:'#2dd4bf', marginLeft:'10px'}}>GitHub Link</a>}</h4><p style={{ margin: 0, color: colors.textMuted, fontSize: '0.9rem', whiteSpace: 'pre-line' }}>{p.description}</p></div>
                   <div style={{ display: 'flex', gap: '10px' }}><button onClick={() => handleEdit(p, "projects")} style={{ background: 'rgba(217, 119, 6, 0.1)', color: '#d97706', border: 'none', padding: '10px 14px', borderRadius: '10px', cursor: 'pointer' }}>Edit</button><button onClick={() => handleDelete("projects", p._id)} style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: 'none', padding: '10px 14px', borderRadius: '10px', cursor: 'pointer' }}>Del</button></div>
                 </div>
               ))}

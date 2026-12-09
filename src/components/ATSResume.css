@@ -1,0 +1,270 @@
+.ats-resume {
+  --ats-primary: #1a365d;
+  --ats-accent: #0f4c81;
+  --ats-text: #111827;
+  --ats-muted: #374151;
+  --ats-border: #cbd5e1;
+  --ats-heading-bg: #f1f5f9;
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 10mm 12mm;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--ats-text);
+  font-family: "Liberation Sans", Calibri, "Segoe UI", Arial, sans-serif;
+  font-size: 9.4pt;
+  line-height: 1.32;
+  text-align: left;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.ats-resume *,
+.ats-resume *::before,
+.ats-resume *::after {
+  box-sizing: border-box;
+}
+
+.ats-resume a {
+  color: var(--ats-accent);
+  text-decoration: none;
+}
+
+.ats-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1.8px solid var(--ats-primary);
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+}
+
+.ats-header-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.ats-crest {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.ats-identity h1 {
+  color: var(--ats-primary);
+  font-size: 16.5pt;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 2px;
+}
+
+.ats-roll,
+.ats-program,
+.ats-institute {
+  font-size: 9.2pt;
+}
+
+.ats-roll,
+.ats-program {
+  font-weight: 600;
+}
+
+.ats-program {
+  color: var(--ats-muted);
+}
+
+.ats-institute {
+  color: var(--ats-primary);
+  font-weight: 700;
+}
+
+.ats-contact {
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 8.8pt;
+  line-height: 1.42;
+}
+
+.ats-contact-links {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.ats-section {
+  margin-bottom: 7.5px;
+  break-inside: auto;
+}
+
+.ats-section-title {
+  margin: 0 0 5px;
+  padding: 2.5px 7px;
+  border-left: 3.5px solid var(--ats-primary);
+  background: var(--ats-heading-bg);
+  color: var(--ats-primary);
+  font-size: 9.8pt;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.ats-education-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.8pt;
+}
+
+.ats-education-table th,
+.ats-education-table td {
+  border: 1px solid var(--ats-border);
+  padding: 3.5px 6px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ats-education-table th {
+  background: #f8fafc;
+  color: var(--ats-primary);
+  font-weight: 700;
+}
+
+.ats-education-table .ats-number {
+  width: 15%;
+  text-align: center;
+}
+
+.ats-education-table .ats-year {
+  width: 14%;
+  text-align: center;
+}
+
+.ats-entry {
+  margin-bottom: 6px;
+  break-inside: avoid;
+}
+
+.ats-entry:last-child {
+  margin-bottom: 0;
+}
+
+.ats-entry-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ats-entry-title {
+  color: #0f172a;
+  font-size: 9.4pt;
+}
+
+.ats-entry-title a {
+  font-size: 8.5pt;
+  white-space: nowrap;
+}
+
+.ats-entry-meta {
+  flex-shrink: 0;
+  color: var(--ats-muted);
+  font-size: 8.6pt;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ats-entry-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 1px 0 2px;
+  font-size: 8.7pt;
+}
+
+.ats-tech-stack {
+  color: #1e293b;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.ats-bullets {
+  margin: 1.5px 0 0 15px;
+  padding: 0;
+}
+
+.ats-bullets li {
+  margin-bottom: 2px;
+  text-align: left;
+}
+
+.ats-skills-list {
+  margin: 0 0 0 2px;
+  padding: 0;
+  list-style: none;
+  font-size: 9pt;
+}
+
+.ats-skills-list li {
+  margin-bottom: 2.5px;
+}
+
+.ats-skills-list strong {
+  color: #0f172a;
+}
+
+.ats-courses-text {
+  padding: 0 2px;
+  font-size: 8.9pt;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 8mm 10mm;
+}
+
+@media (max-width: 720px) {
+  .ats-resume {
+    width: 100%;
+    min-height: 0;
+    padding: 20px;
+  }
+
+  .ats-header {
+    align-items: flex-start;
+  }
+
+  .ats-crest {
+    width: 44px;
+    height: 44px;
+  }
+
+  .ats-contact {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media print {
+  html,
+  body {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: #fff !important;
+  }
+
+  .ats-resume {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .ats-resume a {
+    color: #000;
+  }
+}
