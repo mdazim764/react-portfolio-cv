@@ -10,6 +10,16 @@ const formatDuration = (duration = '') =>
     .replace(/(\d{4})-(\d{4}|Present)/g, '$1 – $2')
     .replace(/([A-Z][a-z]{2} \d{4}) - ([A-Z][a-z]{2} \d{4})/g, '$1 – $2');
 
+const sortByResumeOrder = (items, order, getLabel) =>
+  items.slice().sort((a, b) => {
+    const aOrder = order.indexOf(getLabel(a));
+    const bOrder = order.indexOf(getLabel(b));
+    if (aOrder < 0 && bOrder < 0) return getLabel(a).localeCompare(getLabel(b));
+    if (aOrder < 0) return 1;
+    if (bOrder < 0) return -1;
+    return aOrder - bOrder;
+  });
+
 const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
   const profile = Array.isArray(data.profile) ? data.profile[0] || {} : data.profile || {};
   const selectedItems = (category, items = []) =>
@@ -30,18 +40,14 @@ const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
       if (bOrder >= 0) return 1;
       return Number(b.year) - Number(a.year);
     });
-  const skills = selectedItems('skills', data.skills)
-    .slice()
-    .sort((a, b) => resumeSectionOrder.skills.indexOf(a.category) - resumeSectionOrder.skills.indexOf(b.category));
-  const courses = selectedItems('courses', data.courses)
-    .slice()
-    .sort((a, b) => resumeSectionOrder.courses.indexOf(a.name) - resumeSectionOrder.courses.indexOf(b.name));
+  const skills = sortByResumeOrder(selectedItems('skills', data.skills), resumeSectionOrder.skills, (item) => item.category);
+  const courses = sortByResumeOrder(selectedItems('courses', data.courses), resumeSectionOrder.courses, (item) => item.name);
   const achievements = selectedItems('achievements', data.achievements);
   const certifications = selectedItems('certifications', data.certifications);
   const phone = profile.phone?.replace(/^\+91\s*/, '+91-');
 
   return (
-    <main className="ats-resume" ref={ref}>
+    <article className="ats-resume" ref={ref}>
       <header className="ats-header">
         <div className="ats-header-left">
           <img className="ats-crest" src={collegeLogo} alt="IIT Patna emblem" />
@@ -93,12 +99,12 @@ const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
           {experience.map((item) => (
             <article className="ats-entry" key={item._id}>
               <div className="ats-entry-header">
-                <strong className="ats-entry-title">{item.company} — {item.role}</strong>
+                <strong className="ats-entry-title">• {item.company} — {item.role}</strong>
                 <span className="ats-entry-meta">{formatDuration(item.durationMeta || '')}</span>
               </div>
-              <ul className="ats-bullets">
-                {(item.bullets || []).map((bullet, index) => <li key={`${item._id}-${index}`}>{bullet}</li>)}
-              </ul>
+              <div className="ats-entry-description">
+                {(item.bullets || []).map((paragraph, index) => <p key={`${item._id}-${index}`}>{paragraph}</p>)}
+              </div>
             </article>
           ))}
         </section>
@@ -111,7 +117,7 @@ const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
             <article className="ats-entry" key={project._id}>
               <div className="ats-entry-header">
                 <strong className="ats-entry-title">
-                  {project.title}
+                  • {project.title}
                   {(project.liveUrl || project.githubUrl) && <> &nbsp;[</>}
                   {project.liveUrl && <a href={project.liveUrl}>Live App</a>}
                   {project.liveUrl && project.githubUrl && <span> | </span>}
@@ -123,11 +129,11 @@ const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
               {project.technologies?.length > 0 && (
                 <div className="ats-entry-sub"><span className="ats-tech-stack">{project.technologies.join(', ')}</span></div>
               )}
-              <ul className="ats-bullets">
-                {String(project.description || '').split(/\r?\n/).filter(Boolean).map((bullet, index) => (
-                  <li key={`${project._id}-${index}`}>{bullet}</li>
+              <div className="ats-entry-description">
+                {String(project.description || '').split(/\r?\n/).filter(Boolean).map((paragraph, index) => (
+                  <p key={`${project._id}-${index}`}>{paragraph}</p>
                 ))}
-              </ul>
+              </div>
             </article>
           ))}
         </section>
@@ -154,21 +160,21 @@ const ATSResume = forwardRef(function ATSResume({ data, selection }, ref) {
       {certifications.length > 0 && (
         <section className="ats-section">
           <h2 className="ats-section-title">Certifications</h2>
-          <ul className="ats-bullets">
-            {certifications.map((item) => <li key={item._id}><strong>{item.title}</strong> — {item.issuer} ({item.year})</li>)}
-          </ul>
+          <div className="ats-entry-description">
+            {certifications.map((item) => <p key={item._id}><strong>{item.title}</strong> — {item.issuer} ({item.year})</p>)}
+          </div>
         </section>
       )}
 
       {achievements.length > 0 && (
         <section className="ats-section">
           <h2 className="ats-section-title">Achievements</h2>
-          <ul className="ats-bullets">
-            {achievements.map((item) => <li key={item._id}><strong>{item.title}</strong> ({item.year}) — {item.description}</li>)}
-          </ul>
+          <div className="ats-entry-description">
+            {achievements.map((item) => <p key={item._id}><strong>{item.title}</strong> ({item.year}) — {item.description}</p>)}
+          </div>
         </section>
       )}
-    </main>
+    </article>
   );
 });
 

@@ -7,9 +7,13 @@ const DEFAULT_PROJECTS = [
 ];
 
 const DEFAULT_SKILLS = [
-  "AI, LLMs & Agents",
-  "Backend, SQL & APIs",
+  "Programming",
   "Programming & Frontend",
+  "Frameworks/Mobile",
+  "Web & AI Technologies",
+  "Backend, SQL & APIs",
+  "AI, LLMs & Agents",
+  "Tools & OS",
   "Systems, Testing & Cloud",
 ];
 
@@ -21,16 +25,18 @@ const DEFAULT_EDUCATION = [
 ];
 
 const DEFAULT_COURSES = [
+  "Data Structures & Algorithms",
   "Design & Analysis of Algorithms",
+  "Database Management Systems (DBMS)",
+  "DBMS",
+  "Operating Systems",
+  "Object-Oriented Programming",
+  "Artificial Intelligence",
+  "Machine Learning",
   "Reinforcement Learning",
   "Advanced Pattern Recognition",
   "Foundations of Computer Systems",
   "Soft Computing Applications in Engineering",
-  "Machine Learning",
-  "Artificial Intelligence",
-  "Database Management Systems (DBMS)",
-  "Operating Systems",
-  "Object-Oriented Programming",
 ];
 
 export function createDefaultResumeSelection(data) {

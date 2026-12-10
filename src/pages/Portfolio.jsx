@@ -3,9 +3,116 @@ import { motion } from 'framer-motion';
 import { useReactToPrint } from 'react-to-print';
 import { Sun, Moon, Menu, X, ExternalLink, Send, Mail, Phone, GraduationCap, FileText, Award } from 'lucide-react';
 import ATSResume from '../components/ATSResume';
-import { createDefaultResumeSelection } from '../utils/resumeSelection';
+import { createDefaultResumeSelection, resumeSectionOrder } from '../utils/resumeSelection';
 
 const API = 'https://gate-guide-api.onrender.com/api/portfolio';
+const toCollection = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object' && !value.message) return [value];
+  return [];
+};
+
+const createExpandableText = (value, limit = 140) => {
+  const paragraphs = String(value || '').split(/\r?\n/).map((text) => text.trim()).filter(Boolean);
+  const firstParagraph = (paragraphs.shift() || '').replace(/\s+/g, ' ').trim();
+  if (firstParagraph.length <= limit) {
+    return { preview: firstParagraph, continuation: paragraphs };
+  }
+
+  const excerpt = firstParagraph.slice(0, limit);
+  const wordBoundary = excerpt.lastIndexOf(' ');
+  const previewEnd = wordBoundary > limit * 0.7 ? wordBoundary : limit;
+  return {
+    preview: firstParagraph.slice(0, previewEnd).trim(),
+    continuation: [firstParagraph.slice(previewEnd).trim(), ...paragraphs].filter(Boolean),
+  };
+};
+
+function ExpandableText({
+  value,
+  limit = 140,
+  className,
+  disclosureId,
+  expanded = false,
+  onToggle,
+  moreLabel = 'See more',
+  lessLabel = 'See less',
+  showEllipsis = true,
+}) {
+  const { preview, continuation } = createExpandableText(value, limit);
+
+  if (!preview && continuation.length === 0) return null;
+
+  return (
+    <p className={className}>
+      {preview}
+      {continuation.length > 0 && (
+        expanded ? (
+          <>
+            {' '}{continuation.join(' ')}{' '}
+            <button type="button" className="inline-more" aria-expanded="true" onClick={() => onToggle(disclosureId)}>{lessLabel}</button>
+          </>
+        ) : (
+          <>
+            {showEllipsis && <span aria-hidden="true">… </span>}
+            <button type="button" className="inline-more" aria-expanded="false" onClick={() => onToggle(disclosureId)}>{moreLabel}</button>
+          </>
+        )
+      )}
+    </p>
+  );
+}
+
+function ExpandableTechnologies({ items, disclosureId, expanded, onToggle }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="project-tech-expansion">
+      {expanded && (
+        <div className="project-tech-list project-tech-list-additional" aria-label="Additional technologies">
+          {items.map((technology) => <span key={technology} className="chip">{technology}</span>)}
+        </div>
+      )}
+      <button
+        type="button"
+        className="inline-more project-tech-toggle"
+        aria-expanded={expanded}
+        onClick={() => onToggle(disclosureId)}
+      >
+        {expanded ? 'Show fewer technologies' : 'More technologies'}
+      </button>
+    </div>
+  );
+}
+
+function ExpandableBullets({ items, disclosureId, expanded, onToggle }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="experience-bullet-details">
+      <button
+        type="button"
+        className="inline-more"
+        aria-expanded={expanded}
+        onClick={() => onToggle(disclosureId)}
+      >
+        {expanded ? 'Show fewer role details' : 'More role details'}
+      </button>
+      {expanded && <ul>{items.map((item, index) => <li key={`${disclosureId}-${index}`}>{item}</li>)}</ul>}
+    </div>
+  );
+}
+
+const sortByPriority = (items, priority, getLabel, getFallback) =>
+  [...items].sort((a, b) => {
+    const aOrder = priority.indexOf(getLabel(a));
+    const bOrder = priority.indexOf(getLabel(b));
+    if (aOrder >= 0 && bOrder >= 0) return aOrder - bOrder;
+    if (aOrder >= 0) return -1;
+    if (bOrder >= 0) return 1;
+    return getFallback(a, b);
+  });
+
 // === CUSTOM BRAND ICONS ===
 const GithubIcon = ({ size = 20 }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
@@ -30,13 +137,21 @@ export default function Portfolio() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [contactForm, setContactForm] = useState({ email: '', message: '' });
   const [isSending, setIsSending] = useState(false);
+  const [expandedDisclosure, setExpandedDisclosure] = useState(null);
 
   const resumeRef = useRef(null);
+  const toggleDisclosure = (disclosureId) => {
+    setExpandedDisclosure((current) => current === disclosureId ? null : disclosureId);
+  };
 
   useEffect(() => {
-    Promise.all([
-      fetch(`${API}/profile`).then(res => res.json()), fetch(`${API}/experience`).then(res => res.json()), fetch(`${API}/education`).then(res => res.json()), fetch(`${API}/projects`).then(res => res.json()), fetch(`${API}/skills`).then(res => res.json()), fetch(`${API}/achievements`).then(res => res.json()), fetch(`${API}/certifications`).then(res => res.json()), fetch(`${API}/courses`).then(res => res.json())
-    ]).then(([profile, experience, education, projects, skills, achievements, certifications, courses]) => {
+    const endpoints = ['profile', 'experience', 'education', 'projects', 'skills', 'achievements', 'certifications', 'courses'];
+    Promise.all(endpoints.map((endpoint) =>
+      fetch(`${API}/${endpoint}`).then((res) => {
+        if (!res.ok) throw new Error(`Could not load ${endpoint}.`);
+        return res.json();
+      }).then(toCollection)
+    )).then(([profile, experience, education, projects, skills, achievements, certifications, courses]) => {
       setData({ profile, experience, education, projects, skills, achievements, certifications, courses });
       setLoading(false);
     }).catch(err => { console.error(err); setLoading(false); });
@@ -112,7 +227,25 @@ const handleDownloadLivePdf = useReactToPrint({
     );
   }
 
-  const p = data.profile[0] || {}; 
+  const p = data.profile[0] || {};
+  const orderedProjects = sortByPriority(
+    data.projects,
+    resumeSectionOrder.projects,
+    (project) => project.title,
+    (a, b) => Number(b.year) - Number(a.year),
+  );
+  const orderedSkills = sortByPriority(
+    data.skills,
+    resumeSectionOrder.skills,
+    (skill) => skill.category,
+    (a, b) => a.category.localeCompare(b.category),
+  );
+  const orderedCourses = sortByPriority(
+    data.courses,
+    resumeSectionOrder.courses,
+    (course) => course.name,
+    (a, b) => a.name.localeCompare(b.name),
+  );
 
   return (
     <>
@@ -132,24 +265,43 @@ const handleDownloadLivePdf = useReactToPrint({
           --input-bg: rgba(255,255,255,0.05);
         }
         body { background: var(--bg); color: var(--text-main); transition: 0.3s; scroll-behavior: smooth; overflow-x: hidden; }
-        .bg-blob { position: fixed; border-radius: 50%; filter: blur(100px); z-index: -1; animation: float 15s infinite ease-in-out alternate; }
-        .b1 { width: 400px; height: 400px; background: var(--blob-1); top: -100px; left: -100px; }
-        .b2 { width: 500px; height: 500px; background: var(--blob-2); bottom: -100px; right: -200px; }
-        @keyframes float { 100% { transform: translateY(50px) translateX(50px) scale(1.1); } }
-        .page { max-width: 1250px; margin: 0 auto; padding: 20px 24px 60px; position: relative; z-index: 1; }
+        body { background-image: linear-gradient(rgba(13, 148, 136, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(13, 148, 136, 0.025) 1px, transparent 1px); background-size: 34px 34px; }
+        .page { width: calc(100% - 64px); max-width: 1520px; margin: 0 auto; padding: 20px 0 60px; position: relative; z-index: 1; }
         nav { position: sticky; top: 20px; z-index: 50; display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; border: 1px solid var(--card-border); background: var(--card-bg); backdrop-filter: blur(20px); border-radius: 99px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); transition: 0.3s;}
-        .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        nav { gap: 12px; }
+        .brand-mark { flex: none; white-space: nowrap; }
+        .nav-links { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
         .nav-links a { text-decoration: none; color: var(--text-muted); font-size: 0.95rem; font-weight: 600; padding: 8px 16px; border-radius: 99px; transition: 0.2s; }
         .nav-links a:hover { color: var(--brand); background: var(--brand-glow); }
         .menu-toggle { display: none; background: transparent; border: none; color: var(--text-main); cursor: pointer; }
-        .glass-card { background: var(--card-bg); border: 1px solid var(--card-border); backdrop-filter: blur(16px); border-radius: 24px; padding: 32px; box-shadow: 0 10px 30px rgba(0,0,0,0.02); transition: 0.3s; }
-        .interactive:hover { transform: translateY(-5px); border-color: var(--brand); box-shadow: 0 15px 35px var(--brand-glow); }
-        .sec-title { font-family: "Space Grotesk", sans-serif; font-size: 1.8rem; font-weight: 700; margin-bottom: 30px; display: inline-block; }
+        .glass-card { background: var(--card-bg); border: 1px solid var(--card-border); backdrop-filter: blur(16px); border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.025); transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
+        .interactive:hover { transform: translateY(-3px); border-color: var(--brand); box-shadow: 0 15px 35px var(--brand-glow); }
+        .sec-title { position: relative; padding-left: 14px; font-family: "Space Grotesk", sans-serif; font-size: 1.8rem; font-weight: 700; margin-bottom: 26px; display: inline-block; }
+        .sec-title::before { content: ""; position: absolute; left: 0; top: 0.12em; bottom: 0.12em; width: 4px; border-radius: 2px; background: var(--brand); }
         .sec-title::after { content: '.'; color: var(--brand); }
-        .h1-title { font-family: "Space Grotesk", sans-serif; font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 700; line-height: 1.1; margin-bottom: 12px; letter-spacing: -1px; }
+        .h1-title { font-family: "Space Grotesk", sans-serif; font-size: 3.5rem; font-weight: 700; line-height: 1.08; margin-bottom: 12px; }
         .eyebrow-tag { display: inline-block; background: var(--brand-glow); color: var(--brand); font-size: 0.8rem; font-weight: 800; padding: 6px 14px; border-radius: 99px; text-transform: uppercase; margin-bottom: 15px; border: 1px solid rgba(45, 212, 191, 0.2); }
-        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 22px; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 22px; }
+        .project-card { display: flex; flex-direction: column; min-width: 0; padding: 24px; }
+        .project-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+        .project-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+        .project-card h4 { font-family: "Space Grotesk", sans-serif; font-size: 1.16rem; line-height: 1.35; margin: 0 0 10px; }
+        .project-summary, .experience-summary { color: var(--text-muted); line-height: 1.65; font-size: 0.94rem; }
+        .project-tech-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 4px; }
+        .project-tech-list .chip { font-size: 0.75rem; padding: 5px 9px; }
+        .inline-more { display: inline; border: 0; padding: 0; background: none; color: var(--brand); font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap; }
+        .inline-more:hover { text-decoration: underline; }
+        .inline-more:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 2px; }
+        .project-tech-expansion { margin-top: 8px; }
+        .project-tech-list-additional { margin: 0 0 6px; }
+        .project-tech-toggle { font-size: 0.82rem; }
+        .experience-card { padding: 24px; }
+        .experience-bullet-details { margin-top: 6px; }
+        .experience-bullet-details ul { display: grid; gap: 7px; padding-left: 20px; margin: 10px 0 0; color: var(--text-muted); font-size: 0.91rem; line-height: 1.6; }
+        .experience-bullet-details li::marker { color: var(--brand); }
+        .section-intro { color: var(--text-muted); max-width: 68ch; margin: -18px 0 24px; line-height: 1.65; }
+        .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 32px; padding: 44px; background: linear-gradient(135deg, var(--card-bg) 0%, rgba(13, 148, 136, 0.05) 100%); }
         .btn-main { background: var(--brand); color: #fff; padding: 14px 28px; border-radius: 12px; border: none; text-decoration: none; font-weight: 700; transition: 0.3s; display: inline-flex; align-items:center; justify-content:center; gap:8px; box-shadow: 0 5px 20px var(--brand-glow); cursor:pointer; font-size:1rem;}
         .btn-main:hover { transform: translateY(-2px); filter: brightness(1.1); }
         .btn-outline { background: transparent; border: 2px solid var(--card-border); color: var(--text-main); padding: 12px 28px; border-radius: 12px; text-decoration: none; font-weight: 700; transition: 0.3s; display: inline-flex; align-items:center; justify-content:center; cursor: pointer; font-size:1rem;}
@@ -161,14 +313,25 @@ const handleDownloadLivePdf = useReactToPrint({
         .contact-link { display: flex; align-items: center; gap: 15px; text-decoration: none; color: var(--text-main); font-weight: 600; padding: 16px; border: 1px solid var(--card-border); background: var(--card-bg); border-radius: 12px; transition: 0.3s; font-size: 0.95rem; }
         .contact-link:hover { background: var(--brand-glow); border-color: var(--brand); color: var(--brand); transform: translateX(5px); }
         .chip { padding: 6px 14px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; background: var(--brand-glow); color: var(--brand); border: 1px solid rgba(45, 212, 191, 0.2); display: inline-block; }
+        .chip { transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease; }
+        .chip:hover { background: var(--brand-glow); border-color: var(--brand); transform: translateY(-1px); }
         .form-input { width: 100%; padding: 16px; background: var(--input-bg); border: 1px solid var(--card-border); color: var(--text-main); border-radius: 12px; font-family: inherit; font-size: 1rem; margin-bottom: 15px; outline: none; transition: 0.2s; }
         .form-input:focus { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-glow); }
         .hero-header { display: flex; justify-content: space-between; align-items: center; gap: 40px; }
-        @media (max-width: 980px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } .hero-grid { grid-template-columns: 1fr !important; } }
+        @media (max-width: 980px) { .grid-3, .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hero-grid { grid-template-columns: 1fr !important; } }
         @media (max-width: 760px) {
           .nav-links { display: none; width: 100%; flex-direction: column; padding-top: 15px; margin-top: 15px; border-top: 1px solid var(--card-border); }
           .nav-links.open { display: flex; } .menu-toggle { display: block; } nav { flex-wrap: wrap; border-radius: 24px; top: 10px; }
           .hero-header { flex-direction: column-reverse; align-items: flex-start; gap: 20px;}
+          .page { width: calc(100% - 32px); padding: 14px 0 40px; }
+          .grid-3, .grid-2 { grid-template-columns: 1fr; }
+          .h1-title { font-size: 2.5rem; }
+          .glass-card { padding: 22px; border-radius: 14px; }
+          .sec-title { font-size: 1.55rem; margin-bottom: 20px; }
+          .contact-grid { gap: 22px; padding: 22px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
         }
       `}</style>
 
@@ -179,12 +342,9 @@ const handleDownloadLivePdf = useReactToPrint({
 
 
       {/* === PUBLIC VISIBLE UI === */}
-      <div className="bg-blob b1"></div>
-      <div className="bg-blob b2"></div>
-
       <div className="page">
         <nav>
-          <div style={{ fontFamily: 'Space Grotesk', fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--brand)' }}>AK <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/</span> PORTFOLIO</div>
+          <div className="brand-mark" style={{ fontFamily: 'Space Grotesk', fontWeight: 'bold', fontSize: '1.2rem', color: 'var(--brand)' }}>AK <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/</span> PORTFOLIO</div>
           <div className={`nav-links ${isMobileMenuOpen ? 'open' : ''}`}>
             {['About', 'Experience', 'Projects', 'Skills', 'Education'].map(link => <a href={`#${link.toLowerCase()}`} key={link} onClick={() => setIsMobileMenuOpen(false)}>{link}</a>)}
             <a href="/admin" target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>Workspace <ExternalLink size={14}/></a>
@@ -222,7 +382,9 @@ const handleDownloadLivePdf = useReactToPrint({
         {p.aboutText && (
           <motion.section id="about" style={{ marginTop: '80px' }} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-50px" }} variants={fadeInUp}>
             <h3 className="sec-title">About Me</h3>
-            <div className="glass-card" style={{ color: 'var(--text-muted)', lineHeight: '1.8', fontSize: '1.05rem' }}>{p.aboutText.split('\n').filter(t => t.trim() !== '').map((para, i) => <p key={i} style={{ marginBottom: '15px' }}>{para}</p>)}</div>
+            <div className="glass-card about-card">
+              <ExpandableText value={p.aboutText} limit={240} className="project-summary" disclosureId="about" expanded={expandedDisclosure === 'about'} onToggle={toggleDisclosure} />
+            </div>
           </motion.section>
         )}
 
@@ -230,13 +392,17 @@ const handleDownloadLivePdf = useReactToPrint({
           <motion.section id="experience" style={{ marginTop: '80px' }} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-50px" }} variants={fadeInUp}>
             <h3 className="sec-title">Experience</h3>
             <div className="grid-2">
-              {data.experience.sort((a,b) => parseDate(b.durationMeta) - parseDate(a.durationMeta)).map(exp => (
-                <div key={exp._id} className="glass-card interactive">
-                  <h4 style={{ fontFamily: 'Space Grotesk', fontSize: '1.3rem', marginBottom: '5px' }}>{exp.role}</h4>
-                  <p style={{ color: 'var(--brand)', fontWeight: 700, fontSize: '0.9rem', marginBottom: '15px' }}>{exp.company} &bull; {exp.durationMeta}</p>
-                  <ul style={{ paddingLeft: '20px', color: 'var(--text-muted)', lineHeight: '1.6', fontSize: '0.95rem' }}>{exp.bullets.map((b, i) => <li key={i} style={{ marginBottom: '6px' }}>{b}</li>)}</ul>
-                </div>
-              ))}
+              {[...data.experience].sort((a,b) => parseDate(b.durationMeta) - parseDate(a.durationMeta)).map((exp) => {
+                const bullets = exp.bullets || [];
+                return (
+                  <article key={exp._id} className="glass-card interactive experience-card">
+                    <h4 style={{ fontFamily: 'Space Grotesk', fontSize: '1.2rem', marginBottom: '5px' }}>{exp.role}</h4>
+                    <p style={{ color: 'var(--brand)', fontWeight: 700, fontSize: '0.9rem', marginBottom: '12px' }}>{exp.company} &bull; {exp.durationMeta}</p>
+                    <ExpandableText value={bullets[0]} limit={150} className="experience-summary" disclosureId={`experience:${exp._id}:lead`} expanded={expandedDisclosure === `experience:${exp._id}:lead`} onToggle={toggleDisclosure} />
+                    {bullets.length > 1 && <ExpandableBullets items={bullets.slice(1)} disclosureId={`experience:${exp._id}:additional`} expanded={expandedDisclosure === `experience:${exp._id}:additional`} onToggle={toggleDisclosure} />}
+                  </article>
+                );
+              })}
             </div>
           </motion.section>
         )}
@@ -245,18 +411,26 @@ const handleDownloadLivePdf = useReactToPrint({
           <motion.section id="projects" style={{ marginTop: '80px' }} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-50px" }} variants={staggerContainer}>
             <h3 className="sec-title">Featured Projects</h3>
             <div className="grid-3">
-              {data.projects.sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(proj => (
-                <motion.div variants={fadeInUp} key={proj._id} className="glass-card interactive">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                    <span className="eyebrow-tag" style={{ margin: 0, padding: '4px 10px', fontSize: '0.75rem' }}>{proj.year}</span>
-                    {proj.liveUrl && <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="action-link"><ExternalLink size={14}/> Live</a>}
-                    {proj.githubUrl && <a href={proj.githubUrl} target="_blank" rel="noopener noreferrer" className="action-link"><GithubIcon size={14}/> Code</a>}
-                  </div>
-                  <h4 style={{ fontFamily: 'Space Grotesk', fontSize: '1.3rem', marginBottom: '10px' }}>{proj.title}</h4>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', marginBottom: '20px', lineHeight: '1.6' }}>{proj.description}</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>{proj.technologies.map(t => <span key={t} className="chip">{t}</span>)}</div>
-                </motion.div>
-              ))}
+              {orderedProjects.map((proj) => {
+                const extraTechnologies = (proj.technologies || []).slice(4);
+                return (
+                  <motion.article variants={fadeInUp} key={proj._id} className="glass-card interactive project-card">
+                    <div className="project-meta">
+                      <span className="eyebrow-tag" style={{ margin: 0, padding: '4px 10px', fontSize: '0.75rem' }}>{proj.year}</span>
+                      <div className="project-links">
+                        {proj.liveUrl && <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="action-link"><ExternalLink size={14}/> Live</a>}
+                        {proj.githubUrl && <a href={proj.githubUrl} target="_blank" rel="noopener noreferrer" className="action-link"><GithubIcon size={14}/> Code</a>}
+                      </div>
+                    </div>
+                    <h4>{proj.title}</h4>
+                    <ExpandableText value={proj.description} className="project-summary" disclosureId={`project:${proj._id}:description`} expanded={expandedDisclosure === `project:${proj._id}:description`} onToggle={toggleDisclosure} />
+                    <div className="project-tech-list">
+                      {(proj.technologies || []).slice(0, 4).map((technology) => <span key={technology} className="chip">{technology}</span>)}
+                    </div>
+                    <ExpandableTechnologies items={extraTechnologies} disclosureId={`project:${proj._id}:technologies`} expanded={expandedDisclosure === `project:${proj._id}:technologies`} onToggle={toggleDisclosure} />
+                  </motion.article>
+                );
+              })}
             </div>
           </motion.section>
         )}
@@ -265,7 +439,7 @@ const handleDownloadLivePdf = useReactToPrint({
           <motion.section id="skills" style={{ marginTop: '80px' }} initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-50px" }} variants={fadeInUp}>
             <h3 className="sec-title">Technical Arsenal</h3>
             <div className="grid-2">
-              {data.skills.map(skill => (
+              {orderedSkills.map(skill => (
                 <div key={skill._id} className="glass-card interactive" style={{ padding: '24px' }}>
                   <h4 style={{ fontFamily: 'Space Grotesk', fontSize: '1.1rem', marginBottom: '15px' }}>{skill.category}</h4>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>{skill.items.map(t => <span key={t} className="chip" style={{ background: 'transparent' }}>{t}</span>)}</div>
@@ -281,7 +455,7 @@ const handleDownloadLivePdf = useReactToPrint({
               <div>
                 <h3 className="sec-title">Academic Background</h3>
                 <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                  {data.education.sort((a,b) => parseInt(b.duration.split('-')[0]) > parseInt(a.duration.split('-')[0]) ? 1 : -1).map(edu => (
+                  {[...data.education].sort((a,b) => parseInt(b.duration.split('-')[0]) > parseInt(a.duration.split('-')[0]) ? 1 : -1).map(edu => (
                     <div key={edu._id} style={{ borderBottom: '1px solid var(--card-border)', paddingBottom: '15px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <h4 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{edu.degree}</h4>
@@ -298,7 +472,7 @@ const handleDownloadLivePdf = useReactToPrint({
                   <>
                     <h3 className="sec-title">Certifications</h3>
                     <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '20px' }}>
-                      {data.certifications.sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(cert => (
+                      {[...data.certifications].sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(cert => (
                         <div key={cert._id} style={{ display: 'flex', alignItems: 'flex-start', gap: '15px', borderBottom: '1px solid var(--card-border)', paddingBottom: '12px' }}>
                           <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--brand)', marginTop: '6px' }}></div>
                           <div style={{ flex: 1 }}>
@@ -316,7 +490,7 @@ const handleDownloadLivePdf = useReactToPrint({
                   <>
                     <h3 className="sec-title" style={{ fontSize: '1.4rem' }}>Achievements</h3>
                     <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
-                      {data.achievements.sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(ach => (
+                      {[...data.achievements].sort((a,b) => parseInt(b.year) - parseInt(a.year)).map(ach => (
                         <div key={ach._id} style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
                           <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--accent)' }}></div>
                           <div style={{ flex: 1 }}><strong style={{ display: 'block', fontSize: '1.05rem' }}>{ach.title}</strong><span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>{ach.description}</span></div>
@@ -330,7 +504,7 @@ const handleDownloadLivePdf = useReactToPrint({
                 {data.courses?.length > 0 && (
                   <>
                     <h3 className="sec-title" style={{ marginTop: '20px', fontSize: '1.4rem' }}>Coursework</h3>
-                    <div className="glass-card"><div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>{data.courses.map(c => <span key={c._id} className="chip">{c.name}</span>)}</div></div>
+                    <div className="glass-card"><div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>{orderedCourses.map(c => <span key={c._id} className="chip">{c.name}</span>)}</div></div>
                   </>
                 )}
               </div>
@@ -340,7 +514,7 @@ const handleDownloadLivePdf = useReactToPrint({
 
         {/* === CONTACT + LIVE SMTP MESSAGE SYSTEM === */}
         <motion.section id="contact" style={{ margin: '100px 0 80px' }} initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeInUp}>
-          <div className="glass-card" style={{ background: 'linear-gradient(135deg, var(--card-bg) 0%, rgba(13, 148, 136, 0.05) 100%)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '50px', padding: '50px' }}>
+          <div className="glass-card contact-grid">
             <div>
               <h3 className="sec-title">Start a Conversation.</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem', marginBottom: '25px' }}>{p.contactIntro}</p>

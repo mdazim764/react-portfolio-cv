@@ -9,6 +9,12 @@ import {
 } from 'lucide-react';
 
 const API = 'https://gate-guide-api.onrender.com/api/portfolio';
+const toCollection = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object' && !value.message) return [value];
+  return [];
+};
+
 export default function AdminDashboard({ setAuth }) {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
   const [isExpanded, setIsExpanded] = useState(true); 
@@ -44,7 +50,7 @@ export default function AdminDashboard({ setAuth }) {
       const endpoints = ['profile', 'experience', 'education', 'projects', 'skills', 'achievements', 'certifications', 'courses'];
       const responses = await Promise.all(endpoints.map(ep => fetch(`${API}/${ep}`).then(res => res.json())));
       
-      const newData = {}; endpoints.forEach((ep, i) => newData[ep] = responses[i]); setData(newData);
+      const newData = {}; endpoints.forEach((ep, i) => newData[ep] = toCollection(responses[i])); setData(newData);
 
       if (selected.projects.length === 0 && newData.projects?.length > 0) {
         setSelected(createDefaultResumeSelection(newData));
