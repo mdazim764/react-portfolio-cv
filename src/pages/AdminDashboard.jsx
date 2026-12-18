@@ -5,7 +5,8 @@ import ATSResume from '../components/ATSResume';
 import { createDefaultResumeSelection } from '../utils/resumeSelection';
 import { 
   LayoutDashboard, FileText, User, FolderGit2, Briefcase, GraduationCap, 
-  Wrench, Award, BookOpen, LogOut, ChevronLeft, ChevronRight, Edit3, Sun, Moon, Trophy
+  Wrench, Award, BookOpen, LogOut, ChevronLeft, ChevronRight, Edit3, Sun, Moon, Trophy,
+  AlertCircle, CheckCircle2, Info, X
 } from 'lucide-react';
 
 const API = 'https://gate-guide-api.onrender.com/api/portfolio';
@@ -14,6 +15,8 @@ const toCollection = (value) => {
   if (value && typeof value === 'object' && !value.message) return [value];
   return [];
 };
+const isSecondaryOrHighSchool = (degree = '') =>
+  /\b(?:10(?:th)?|12(?:th)?|secondary|senior secondary|higher secondary|high school|ssc|hsc)\b/i.test(degree);
 
 export default function AdminDashboard({ setAuth }) {
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
@@ -24,10 +27,14 @@ export default function AdminDashboard({ setAuth }) {
   
   const [form, setForm] = useState({}); 
   const [imageFile, setImageFile] = useState(null); 
+  const [dialog, setDialog] = useState(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
   
   const resumeRef = useRef(null);
   const cropperRef = useRef(null);
+  const pendingDialogAction = useRef(null);
   const isDark = theme === 'dark';
+  const isSchoolRecord = isSecondaryOrHighSchool(form.degree);
 
   const colors = {
     bg: isDark ? '#0f172a' : '#f1f5f9', sidebar: isDark ? '#020617' : '#0f172a',
@@ -69,16 +76,120 @@ export default function AdminDashboard({ setAuth }) {
     if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     const res = await fetch(`${API}/${endpoint}`, opt);
     if (res.status === 401 || res.status === 403) handleLogout();
-    fetchData(); return res.json();
+    const responseText = await res.text();
+    let responseData = null;
+    if (responseText) {
+      try {
+        responseData = JSON.parse(responseText);
+      } catch {
+        responseData = responseText;
+      }
+    }
+    if (!res.ok) {
+      const message = typeof responseData === 'string'
+        ? responseData
+        : responseData?.message || responseData?.error;
+      throw new Error(message || `Request failed with status ${res.status}.`);
+    }
+    await fetchData();
+    return responseData;
   };
 
-  const handleSubmit = async (e, endpoint, formatter) => {
-    e.preventDefault(); const payload = formatter ? formatter(form) : form;
-    if (form._id) await apiCall(`${endpoint}/${form._id}`, 'PUT', payload);
-    else await apiCall(endpoint, 'POST', payload); setForm({}); 
+  const openConfirmationDialog = (config, action) => {
+    pendingDialogAction.current = action;
+    setDialog({ ...config, kind: 'confirm' });
   };
 
-  const handleDelete = async (endpoint, id) => { if(window.confirm("Erase this permanently?")) await apiCall(`${endpoint}/${id}`, 'DELETE'); };
+  const showResultDialog = (kind, title, message) => {
+    pendingDialogAction.current = null;
+    setDialog({ kind, title, message });
+  };
+
+  const closeDialog = () => {
+    if (dialogBusy) return;
+    pendingDialogAction.current = null;
+    setDialog(null);
+  };
+
+  const confirmDialogAction = async () => {
+    if (!pendingDialogAction.current) {
+      closeDialog();
+      return;
+    }
+    setDialogBusy(true);
+    try {
+      await pendingDialogAction.current();
+    } catch (error) {
+      showResultDialog('error', 'Action failed', error.message || 'The requested action could not be completed.');
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const handleSubmit = (e, endpoint, formatter) => {
+    e.preventDefault();
+    const payload = formatter ? formatter(form) : form;
+    const isEditing = Boolean(form._id);
+    const recordNames = {
+      profile: 'profile',
+      projects: 'project',
+      experience: 'experience',
+      education: 'education record',
+      certifications: 'certification',
+      skills: 'skill set',
+      achievements: 'achievement',
+      courses: 'course'
+    };
+    const recordName = recordNames[endpoint] || endpoint;
+
+    openConfirmationDialog({
+      title: isEditing ? `Update ${recordName}?` : `Add ${recordName}?`,
+      message: isEditing
+        ? `Save the changes to this ${recordName}?`
+        : `Add this ${recordName} to your portfolio?`,
+      confirmLabel: isEditing ? 'Save changes' : 'Add',
+      variant: 'primary'
+    }, async () => {
+      try {
+        await apiCall(
+          isEditing ? `${endpoint}/${form._id}` : endpoint,
+          isEditing ? 'PUT' : 'POST',
+          payload
+        );
+        setForm({});
+        showResultDialog('success', 'Changes saved', `The ${recordName} was ${isEditing ? 'updated' : 'added'} successfully.`);
+      } catch (error) {
+        showResultDialog('error', 'Could not save changes', error.message || `The ${recordName} could not be saved.`);
+      }
+    });
+  };
+
+  const handleDelete = (endpoint, id) => {
+    const recordNames = {
+      projects: 'project',
+      experience: 'experience record',
+      education: 'education record',
+      certifications: 'certification',
+      skills: 'skill set',
+      achievements: 'achievement',
+      courses: 'course'
+    };
+    const recordName = recordNames[endpoint] || 'record';
+
+    openConfirmationDialog({
+      title: `Delete ${recordName}?`,
+      message: `This will permanently remove this ${recordName}. This action cannot be undone.`,
+      confirmLabel: 'Delete',
+      variant: 'danger'
+    }, async () => {
+      try {
+        await apiCall(`${endpoint}/${id}`, 'DELETE');
+        showResultDialog('success', 'Record deleted', `The ${recordName} was deleted successfully.`);
+      } catch (error) {
+        showResultDialog('error', 'Could not delete record', error.message || `The ${recordName} could not be deleted.`);
+      }
+    });
+  };
   
   const handleEdit = (item, type) => { 
     let parsed = { ...item };
@@ -92,9 +203,14 @@ export default function AdminDashboard({ setAuth }) {
       }
     }
     if (type === 'education' && item.duration) {
-      const parts = item.duration.split('-'); parsed.startYear = parts[0]?.trim();
-      if (parts[1]?.trim() === 'Present') parsed.isCurrentEdu = true;
-      else { parsed.isCurrentEdu = false; parsed.endYear = parts[1]?.trim(); }
+      if (isSecondaryOrHighSchool(item.degree)) {
+        const years = String(item.duration).match(/\d{4}/g) || [];
+        parsed.completionYear = years.at(-1) || '';
+      } else {
+        const parts = item.duration.split('-'); parsed.startYear = parts[0]?.trim();
+        if (parts[1]?.trim() === 'Present') parsed.isCurrentEdu = true;
+        else { parsed.isCurrentEdu = false; parsed.endYear = parts[1]?.trim(); }
+      }
     }
     setForm(parsed); document.querySelector('.main-area').scrollTo(0,0); 
   };
@@ -103,6 +219,9 @@ export default function AdminDashboard({ setAuth }) {
 const handleDownloadPdf = useReactToPrint({ 
     contentRef: resumeRef, 
     documentTitle: 'Azim_Khairdi_Resume',
+    onPrintError: (location, error) => {
+      showResultDialog('error', 'Could not prepare PDF', `${location}: ${error?.message || 'An unexpected printing error occurred.'}`);
+    },
     pageStyle: `
       @media print { 
         /* MAGIC LINE: Gives exact LaTeX margins to EVERY page */
@@ -116,6 +235,18 @@ const handleDownloadPdf = useReactToPrint({
       }
     `
   });
+  const requestPdfDownload = () => {
+    openConfirmationDialog({
+      title: 'Download resume PDF?',
+      message: 'The browser print dialog will open. Choose “Save as PDF” to download your resume.',
+      confirmLabel: 'Open print dialog',
+      variant: 'primary'
+    }, () => {
+      pendingDialogAction.current = null;
+      setDialog(null);
+      handleDownloadPdf();
+    });
+  };
   const toggleSelection = (cat, id) => setSelected(p => ({ ...p, [cat]: p[cat].includes(id) ? p[cat].filter(i => i !== id) : [...p[cat], id] }));
 
   const onCrop = () => {
@@ -123,24 +254,35 @@ const handleDownloadPdf = useReactToPrint({
     if (cropper) { setForm({ ...form, imageUrl: cropper.getCroppedCanvas({width: 300, height: 300}).toDataURL('image/jpeg', 0.8) }); setImageFile(null); }
   };
 
+  const DialogIcon = dialog?.kind === 'success'
+    ? CheckCircle2
+    : dialog?.kind === 'error' || dialog?.variant === 'danger'
+      ? AlertCircle
+      : Info;
+  const dialogAccent = dialog?.kind === 'error' || dialog?.variant === 'danger'
+    ? '#ef4444'
+    : dialog?.kind === 'success'
+      ? '#14b8a6'
+      : '#2dd4bf';
+
   const renderNavBtn = (id, Icon, label) => (
     <button key={id} onClick={() => setActiveTab(id)} title={!isExpanded ? label : ''} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 20px', backgroundColor: activeTab === id ? (isDark?'rgba(45, 212, 191, 0.15)':'rgba(45, 212, 191, 0.1)') : 'transparent', color: activeTab === id ? '#2dd4bf' : '#94a3b8', border: 'none', borderRight: activeTab === id ? '3px solid #2dd4bf' : '3px solid transparent', cursor: 'pointer', transition: '0.2s', width: '100%', overflow: 'hidden' }}>
       <Icon size={22} style={{ minWidth: '22px' }}/> {isExpanded && <span style={{ fontWeight: activeTab === id ? 'bold' : '500', whiteSpace:'nowrap', fontFamily:'"Manrope", sans-serif' }}>{label}</span>}
     </button>
   );
 
-  const renderInput = (label, field, isArea, placeholder, pattern = undefined, title = undefined) => (
+  const renderInput = (label, field, isArea, placeholder, pattern = undefined, title = undefined, required = false) => (
     <div key={field} style={{ flex: 1, marginBottom: '15px' }}>
-      <label style={{ display: 'block', fontSize: '0.75rem', color: colors.textMuted, fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>{label}</label>
-      {isArea ? <textarea placeholder={placeholder} value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} rows="3" style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem', transition:'0.2s' }} required /> 
-      : <input placeholder={placeholder} pattern={pattern} title={title} value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem', transition:'0.2s' }} required />}
+      <label style={{ display: 'block', fontSize: '0.75rem', color: colors.textMuted, fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>{label}{required ? ' *' : ' (Optional)'}</label>
+      {isArea ? <textarea placeholder={placeholder} value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} rows="3" style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem', transition:'0.2s' }} required={required} /> 
+      : <input placeholder={placeholder} pattern={pattern} title={title} value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem', transition:'0.2s' }} required={required} />}
     </div>
   );
 
-  const renderSelect = (label, field, options, placeholder) => (
+  const renderSelect = (label, field, options, placeholder, required = false) => (
     <div key={field} style={{ flex: 1, marginBottom: '15px' }}>
-      <label style={{ display: 'block', fontSize: '0.75rem', color: colors.textMuted, fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>{label}</label>
-      <select value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem' }} required>
+      <label style={{ display: 'block', fontSize: '0.75rem', color: colors.textMuted, fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>{label}{required ? ' *' : ' (Optional)'}</label>
+      <select value={form[field] || ''} onChange={(e) => setForm({...form, [field]: e.target.value})} style={{ width: '100%', padding: '14px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, outlineColor: '#2dd4bf', fontSize: '1rem' }} required={required}>
         <option value="" disabled>{placeholder}</option>
         {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
       </select>
@@ -185,7 +327,7 @@ const handleDownloadPdf = useReactToPrint({
             <div style={{ width: '380px', minWidth: '380px', backgroundColor: colors.builderLeft, borderRight: `1px solid ${colors.border}`, padding: '30px', overflowY: 'auto' }}>
               <h2 style={{ fontSize: '1.6rem', color: colors.textMain, marginBottom: '8px', fontFamily:'Space Grotesk' }}> Resume Engine</h2>
               <p style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: '24px' }}>Perfect IIT Patna Format.</p>
-              <button onClick={handleDownloadPdf} style={{ width: '100%', padding: '16px', backgroundColor: '#f97316', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 'bold', fontSize:'1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 8px 20px rgba(249, 115, 22, 0.25)', margin: '20px 0', transition: '0.3s' }}><FileText size={20} /> Download PDF</button>
+              <button onClick={requestPdfDownload} style={{ width: '100%', padding: '16px', backgroundColor: '#f97316', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 'bold', fontSize:'1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 8px 20px rgba(249, 115, 22, 0.25)', margin: '20px 0', transition: '0.3s' }}><FileText size={20} /> Download PDF</button>
 
               {['projects', 'experience', 'education', 'certifications', 'skills', 'achievements', 'courses'].map(cat => (
                 <div key={cat} style={{ marginBottom: '30px' }}>
@@ -226,7 +368,7 @@ const handleDownloadPdf = useReactToPrint({
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '20px' }}>
-                    {renderInput("Name", "name", false, "e.g. Azim M. G. Khairdi")}
+                    {renderInput("Name", "name", false, "e.g. Azim M. G. Khairdi", undefined, undefined, true)}
                     {renderInput("Eyebrow Tag", "eyebrow", false, "e.g. M.Tech CSE | IIT Patna")}
                   </div>
                   {renderInput("Hero Subtitle", "heroSubtitle", false, "e.g. Software Engineer building robust products.")}
@@ -252,14 +394,14 @@ const handleDownloadPdf = useReactToPrint({
               )}
 
               {activeTab === 'projects' && (
-                <form onSubmit={(e) => handleSubmit(e, 'projects', f => ({...f, technologies: Array.isArray(f.technologies) ? f.technologies : f.technologies.split(',').map(x=>x.trim())}))}>
+                <form onSubmit={(e) => handleSubmit(e, 'projects', f => ({...f, technologies: Array.isArray(f.technologies) ? f.technologies : (f.technologies || '').split(',').map(x=>x.trim()).filter(Boolean)}))}>
                   <div style={{ display: 'flex', gap: '20px' }}>
-                    <div style={{flex:3}}>{renderInput("Project Title", "title", false, "e.g. Kheti Sathi")}</div>
+                    <div style={{flex:3}}>{renderInput("Project Title", "title", false, "e.g. Kheti Sathi", undefined, undefined, true)}</div>
                     <div style={{flex:1}}>{renderInput("Year", "year", false, "e.g. 2025", "^\\d{4}$")}</div>
                   </div>
                   {renderInput("Technologies (comma separated)", "technologies", false, "e.g. React Native, Node.js, AI")}
-                  {renderInput("Live Project URL (Optional)", "liveUrl", false, "e.g. https://your-project.vercel.app", "^(https?://.*)?$")}
-                  {renderInput("GitHub Repository URL (Optional)", "githubUrl", false, "e.g. https://github.com/...", "^(https?://.*)?$")}
+                  {renderInput("Live Project URL", "liveUrl", false, "e.g. https://your-project.vercel.app", "^(https?://.*)?$")}
+                  {renderInput("GitHub Repository URL", "githubUrl", false, "e.g. https://github.com/...", "^(https?://.*)?$")}
                   {renderInput("Description", "description", true, "e.g. Built an AI-driven agricultural app...")}
                   <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Project</button>
                 </form>
@@ -272,11 +414,11 @@ const handleDownloadPdf = useReactToPrint({
                   const dateStr = f.isCurrentExp ? `${sMonth} ${sYear} - Present` : `${sMonth} ${sYear} - ${eMonth} ${eYear}`;
                   return { ...f, durationMeta: `${locStr} | ${dateStr}`, bullets: Array.isArray(f.bullets) ? f.bullets : (f.bullets||'').split('\n').filter(x=>x.trim()) }
                 })}>
-                  <div style={{ display: 'flex', gap: '20px' }}>{renderSelect("Job Mode", "jobMode", ["Remote", "On-site", "Hybrid", "Internship"], "Select Work Mode")} {renderInput("Location", "location", false, "e.g. India")}</div>
-                  <div style={{ display: 'flex', gap: '20px' }}>{renderInput("Company", "company", false, "e.g. Sciqus")} {renderInput("Role", "role", false, "e.g. Engineer")}</div>
+                  <div style={{ display: 'flex', gap: '20px' }}>{renderSelect("Job Mode", "jobMode", ["Remote", "On-site", "Hybrid", "Internship"], "Select Work Mode", true)} {renderInput("Location", "location", false, "e.g. India")}</div>
+                  <div style={{ display: 'flex', gap: '20px' }}>{renderInput("Company", "company", false, "e.g. Sciqus", undefined, undefined, true)} {renderInput("Role", "role", false, "e.g. Engineer", undefined, undefined, true)}</div>
                   <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-                    {renderSelect("Start Month", "startMonth", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "Select")} {renderInput("Start Year", "startYear", false, "e.g. 2023", "^\\d{4}$")}
-                    {!form.isCurrentExp && renderSelect("End Month", "endMonth", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "Select")} {!form.isCurrentExp && renderInput("End Year", "endYear", false, "e.g. 2025", "^\\d{4}$")}
+                    {renderSelect("Start Month", "startMonth", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "Select", true)} {renderInput("Start Year", "startYear", false, "e.g. 2023", "^\\d{4}$", undefined, true)}
+                    {!form.isCurrentExp && renderSelect("End Month", "endMonth", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "Select", true)} {!form.isCurrentExp && renderInput("End Year", "endYear", false, "e.g. 2025", "^\\d{4}$", undefined, true)}
                     <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: colors.textMain, fontWeight: 'bold', cursor: 'pointer', marginTop: form.isCurrentExp ? '0' : '15px' }}><input type="checkbox" checked={form.isCurrentExp || false} onChange={(e) => setForm({...form, isCurrentExp: e.target.checked})} style={{ width: '20px', height: '20px', accentColor: '#2dd4bf' }} /> Currently Working</label>
                   </div>
                   {renderInput("Bullet Points (Press Enter for new line)", "bullets", true, "Developed apps...\nIntegrated APIs...")}
@@ -286,17 +428,29 @@ const handleDownloadPdf = useReactToPrint({
 
               {activeTab === 'education' && (
                 <form onSubmit={(e) => handleSubmit(e, 'education', f => {
+                  if (isSecondaryOrHighSchool(f.degree)) {
+                    const education = { ...f, duration: f.completionYear };
+                    delete education.completionYear;
+                    delete education.startYear;
+                    delete education.endYear;
+                    delete education.isCurrentEdu;
+                    return education;
+                  }
+                  const education = { ...f };
+                  delete education.completionYear;
                   const sYear = f.startYear || new Date().getFullYear(); const eYear = f.endYear || new Date().getFullYear();
-                  return { ...f, duration: f.isCurrentEdu ? `${sYear}-Present` : `${sYear}-${eYear}` }
+                  return { ...education, duration: f.isCurrentEdu ? `${sYear}-Present` : `${sYear}-${eYear}` }
                 })}>
-                  <div style={{ display: 'flex', gap: '20px' }}>{renderInput("Degree", "degree", false, "e.g. B.Tech in CSE")} <div style={{flex:2}}>{renderInput("Institute", "institute", false, "e.g. N.K. Orchid College")}</div></div>
-                  <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-                    {renderInput("Start Year", "startYear", false, "e.g. 2022", "^\\d{4}$")} {!form.isCurrentEdu && renderInput("End Year", "endYear", false, "e.g. 2026", "^\\d{4}$")}
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: colors.textMain, fontWeight: 'bold', cursor: 'pointer', marginTop: form.isCurrentEdu ? '0' : '15px' }}><input type="checkbox" checked={form.isCurrentEdu || false} onChange={(e) => setForm({...form, isCurrentEdu: e.target.checked})} style={{ width: '20px', height: '20px', accentColor: '#2dd4bf' }} /> Currently Pursuing</label>
-                  </div>
+                  <div style={{ display: 'flex', gap: '20px' }}>{renderInput("Degree", "degree", false, "e.g. B.Tech in CSE", undefined, undefined, true)} <div style={{flex:2}}>{renderInput("Institute", "institute", false, "e.g. N.K. Orchid College", undefined, undefined, true)}</div></div>
+                  {isSchoolRecord
+                    ? renderInput("Completion Year", "completionYear", false, "e.g. 2020", "^\\d{4}$", undefined, true)
+                    : <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
+                      {renderInput("Start Year", "startYear", false, "e.g. 2022", "^\\d{4}$", undefined, true)} {!form.isCurrentEdu && renderInput("End Year", "endYear", false, "e.g. 2026", "^\\d{4}$", undefined, true)}
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '10px', color: colors.textMain, fontWeight: 'bold', cursor: 'pointer', marginTop: form.isCurrentEdu ? '0' : '15px' }}><input type="checkbox" checked={form.isCurrentEdu || false} onChange={(e) => setForm({...form, isCurrentEdu: e.target.checked})} style={{ width: '20px', height: '20px', accentColor: '#2dd4bf' }} /> Currently Pursuing</label>
+                    </div>}
                   <div style={{ display: 'flex', gap: '20px' }}>
                     {renderInput("Grade / CGPA", "grade", false, "e.g. 7.35 CGPA")}
-                    {renderInput("Marksheet/Certificate Link (Optional)", "docUrl", false, "https://drive.google.com/...", "^(https?://.*)?$")}
+                    {renderInput("Marksheet/Certificate Link", "docUrl", false, "https://drive.google.com/...", "^(https?://.*)?$")}
                   </div>
                   <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Education</button>
                 </form>
@@ -306,18 +460,18 @@ const handleDownloadPdf = useReactToPrint({
               {activeTab === 'certifications' && (
                 <form onSubmit={(e) => handleSubmit(e, 'certifications')}>
                   <div style={{ display: 'flex', gap: '20px' }}>
-                    <div style={{flex:3}}>{renderInput("Certificate Title", "title", false, "e.g. AWS Cloud Practitioner")}</div>
+                    <div style={{flex:3}}>{renderInput("Certificate Title", "title", false, "e.g. AWS Cloud Practitioner", undefined, undefined, true)}</div>
                     <div style={{flex:1}}>{renderInput("Year", "year", false, "e.g. 2023", "^\\d{4}$")}</div>
                   </div>
-                  {renderInput("Issuer / Organization", "issuer", false, "e.g. Amazon Web Services")}
-                  {renderInput("Verification Link / Drive PDF (Optional)", "link", false, "https://...", "^(https?://.*)?$")}
+                  {renderInput("Issuer / Organization", "issuer", false, "e.g. Amazon Web Services", undefined, undefined, true)}
+                  {renderInput("Verification Link / Drive PDF", "link", false, "https://...", "^(https?://.*)?$")}
                   <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Certification</button>
                 </form>
               )}
 
-              {activeTab === 'skills' && <form onSubmit={(e) => handleSubmit(e, 'skills', f => ({...f, items: Array.isArray(f.items) ? f.items : f.items.split(',').map(x=>x.trim())}))}>{renderInput("Skill Category", "category", false, "e.g. Programming")} {renderInput("Skills (comma separated)", "items", false, "e.g. C++, Java")} <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Skill Set</button></form>}
-              {activeTab === 'achievements' && <form onSubmit={(e) => handleSubmit(e, 'achievements')}><div style={{ display: 'flex', gap: '20px' }}><div style={{flex:3}}>{renderInput("Title", "title", false, "e.g. 1st Position - Hackathon")}</div><div style={{flex:1}}>{renderInput("Year", "year", false, "e.g. 2019", "^\\d{4}$")}</div></div>{renderInput("Short Description", "description", false, "e.g. Won INR 1 Lakh.")}<button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Achievement</button></form>}
-              {activeTab === 'courses' && <form onSubmit={(e) => handleSubmit(e, 'courses')}>{renderInput("Course Name", "name", false, "e.g. Data Structures")}<button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Add Course</button></form>}
+              {activeTab === 'skills' && <form onSubmit={(e) => handleSubmit(e, 'skills', f => ({...f, items: Array.isArray(f.items) ? f.items : (f.items || '').split(',').map(x=>x.trim()).filter(Boolean)}))}>{renderInput("Skill Category", "category", false, "e.g. Programming", undefined, undefined, true)} {renderInput("Skills (comma separated)", "items", false, "e.g. C++, Java", undefined, undefined, true)} <button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Skill Set</button></form>}
+              {activeTab === 'achievements' && <form onSubmit={(e) => handleSubmit(e, 'achievements')}><div style={{ display: 'flex', gap: '20px' }}><div style={{flex:3}}>{renderInput("Title", "title", false, "e.g. 1st Position - Hackathon", undefined, undefined, true)}</div><div style={{flex:1}}>{renderInput("Year", "year", false, "e.g. 2019", "^\\d{4}$")}</div></div>{renderInput("Short Description", "description", false, "e.g. Won INR 1 Lakh.")}<button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Save Achievement</button></form>}
+              {activeTab === 'courses' && <form onSubmit={(e) => handleSubmit(e, 'courses')}>{renderInput("Course Name", "name", false, "e.g. Data Structures", undefined, undefined, true)}<button type="submit" style={{ width:'100%', background:'#2dd4bf', color:'#020617', padding:'18px', borderRadius:'14px', border:'none', fontSize:'1.1rem', fontWeight:'bold', cursor:'pointer' }}>Add Course</button></form>}
             </div>
 
             {/* List View */}
@@ -383,6 +537,46 @@ const handleDownloadPdf = useReactToPrint({
                 <button onClick={() => setImageFile(null)} style={{ padding: '16px 30px', background: '#334155', color: 'white', border: 'none', borderRadius: '12px', fontWeight:'bold', cursor: 'pointer' }}>Cancel</button>
               </div>
             </div>
+          </div>
+        )}
+        {dialog && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 11000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', background: 'rgba(2, 6, 23, 0.72)', backdropFilter: 'blur(8px)' }}>
+            <section
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="admin-dialog-title"
+              aria-describedby="admin-dialog-message"
+              aria-busy={dialogBusy}
+              style={{ width: '100%', maxWidth: '440px', padding: '28px', background: colors.cardBg, border: `1px solid ${colors.border}`, borderRadius: '20px', boxShadow: '0 24px 70px rgba(0,0,0,0.35)' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
+                <div style={{ width: '44px', height: '44px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '14px', color: dialogAccent, background: `${dialogAccent}1a` }}>
+                  <DialogIcon size={24} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <h3 id="admin-dialog-title" style={{ margin: '2px 0 8px', color: colors.textMain, fontSize: '1.2rem', fontFamily: 'Space Grotesk' }}>{dialog.title}</h3>
+                  <p id="admin-dialog-message" style={{ margin: 0, color: colors.textMuted, lineHeight: 1.6 }}>{dialog.message}</p>
+                </div>
+                <button type="button" aria-label="Close dialog" disabled={dialogBusy} onClick={closeDialog} style={{ padding: '4px', border: 0, background: 'transparent', color: colors.textMuted, cursor: dialogBusy ? 'not-allowed' : 'pointer' }}>
+                  <X size={20} />
+                </button>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '28px' }}>
+                {dialog.kind === 'confirm' && (
+                  <button type="button" disabled={dialogBusy} onClick={closeDialog} style={{ padding: '11px 18px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.inputBg, color: colors.textMain, fontWeight: 700, cursor: dialogBusy ? 'not-allowed' : 'pointer' }}>
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={dialogBusy}
+                  onClick={dialog.kind === 'confirm' ? confirmDialogAction : closeDialog}
+                  style={{ padding: '11px 18px', border: 0, borderRadius: '10px', background: dialog.kind === 'confirm' ? dialogAccent : '#2dd4bf', color: dialog.kind === 'confirm' && dialog.variant === 'danger' ? 'white' : '#0f172a', fontWeight: 800, cursor: dialogBusy ? 'not-allowed' : 'pointer', opacity: dialogBusy ? 0.7 : 1 }}
+                >
+                  {dialogBusy ? 'Working...' : dialog.kind === 'confirm' ? dialog.confirmLabel : 'Close'}
+                </button>
+              </div>
+            </section>
           </div>
         )}
       </main>
